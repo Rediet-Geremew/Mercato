@@ -49,7 +49,8 @@ export type PaymentProvider =
   | 'sandbox_card'
   | 'chapa_sandbox'
   | 'cbe_sandbox'
-  | 'stripe_test';
+  | 'stripe_test'
+  | 'telebirr_sandbox';
 
 export type PaymentOutcomeMode = 'approve' | 'decline' | 'timeout';
 

@@ -1,6 +1,13 @@
-import { Router } from 'express';
+import crypto from 'crypto';
+import { Request, Response, Router } from 'express';
+import { CURRENCY_CODE, roundCurrency } from '../currency';
 import { SqliteStore } from '../db';
-import { PaymentOutcomeMode, PaymentProvider, PaymentRecord } from '../types';
+import {
+  PaymentOutcomeMode,
+  PaymentProvider,
+  PaymentRecord,
+  PaymentStatus,
+} from '../types';
 import { IAuthService } from './authService';
 
 export interface ChargeRequest {
@@ -18,6 +25,38 @@ export interface IPaymentService {
   listPaymentsForOrder(orderId: string): PaymentRecord[];
 }
 
+interface PaymentRow {
+  id: string;
+  order_id: string;
+  provider: PaymentProvider;
+  reference: string;
+  amount: number;
+  currency: string;
+  status: PaymentStatus;
+  failure_reason: string | null;
+  masked_account: string;
+  created_at: string;
+}
+
+const VALID_PROVIDERS: PaymentProvider[] = [
+  'sandbox_card',
+];
+
+function mapPayment(row: PaymentRow): PaymentRecord {
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    provider: row.provider,
+    reference: row.reference,
+    amount: Number(row.amount),
+    currency: row.currency,
+    status: row.status,
+    failureReason: row.failure_reason,
+    maskedAccount: row.masked_account,
+    createdAt: row.created_at,
+  };
+}
+
 export class PaymentService implements IPaymentService {
   readonly router: Router;
 
@@ -26,9 +65,7 @@ export class PaymentService implements IPaymentService {
     _auth: Pick<IAuthService, 'requireAuth' | 'requireAdmin'>,
   ) {
     this.router = Router();
-    this.router.use((_req, res) => {
-      res.status(501).json({ error: 'Payment component is not implemented yet.' });
-    });
+    this.registerRoutes();
   }
 
   charge(req: ChargeRequest): PaymentRecord {
@@ -37,20 +74,36 @@ export class PaymentService implements IPaymentService {
       orderId: req.orderId,
       provider: req.provider,
       reference: 'stub',
-      amount: req.amount,
-      currency: 'ETB',
+      amount: roundCurrency(req.amount),
+      currency: CURRENCY_CODE,
       status: 'DECLINED',
-      failureReason: 'Payment component is not implemented yet.',
+      failureReason: 'Payment charging is not implemented yet.',
       maskedAccount: '****',
       createdAt: new Date().toISOString(),
     };
   }
 
-  getLatestPaymentForOrder(_orderId: string): PaymentRecord | null {
+  getLatestPaymentForOrder(orderId: string): PaymentRecord | null {
     return null;
   }
 
-  listPaymentsForOrder(_orderId: string): PaymentRecord[] {
+  listPaymentsForOrder(orderId: string): PaymentRecord[] {
     return [];
+  }
+
+  private registerRoutes(): void {
+    this.router.get('/providers', (_req: Request, res: Response) => {
+      res.json({
+        currency: CURRENCY_CODE,
+        providers: [
+          {
+            id: 'sandbox_card',
+            label: 'Sandbox Card (Mock ETB)',
+            description: 'Simulated debit/credit authorization adapter in ETB (no real charges)',
+          },
+        ],
+      });
+    });
+
   }
 }
