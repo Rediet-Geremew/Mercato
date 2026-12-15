@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { Request, Response, Router } from 'express';
 import { CURRENCY_CODE, roundCurrency } from '../currency';
 import { SqliteStore } from '../db';
+import { requireInternalKey } from '../internalAuth';
 import {
   PaymentOutcomeMode,
   PaymentProvider,
@@ -61,7 +62,7 @@ export class PaymentService implements IPaymentService {
   readonly router: Router;
 
   constructor(
-    _db: SqliteStore,
+    private readonly db: SqliteStore,
     _auth: Pick<IAuthService, 'requireAuth' | 'requireAdmin'>,
   ) {
     this.router = Router();
@@ -69,26 +70,68 @@ export class PaymentService implements IPaymentService {
   }
 
   charge(req: ChargeRequest): PaymentRecord {
+    const provider: PaymentProvider = VALID_PROVIDERS.includes(req.provider)
+      ? req.provider
+      : 'sandbox_card';
+    const id = `pay-${crypto.randomUUID().slice(0, 10)}`;
+    const reference = `TXN-${Date.now().toString(36).toUpperCase()}-${crypto
+      .randomBytes(2)
+      .toString('hex')
+      .toUpperCase()}`;
+    const createdAt = new Date().toISOString();
+
+    let status: PaymentStatus = 'SUCCEEDED';
+    let failureReason: string | null = null;
+
+    const maskedAccount = `**** ${(req.accountHint ?? '').replace(/\D/g, '').slice(-4) || '4242'}`;
+
+    this.db.run(
+      `INSERT INTO payments (
+        id, order_id, provider, reference, amount, currency,
+        status, failure_reason, masked_account, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        req.orderId,
+        provider,
+        reference,
+        roundCurrency(req.amount),
+        CURRENCY_CODE,
+        status,
+        failureReason,
+        maskedAccount,
+        createdAt,
+      ],
+    );
+
     return {
-      id: 'stub',
+      id,
       orderId: req.orderId,
-      provider: req.provider,
-      reference: 'stub',
+      provider,
+      reference,
       amount: roundCurrency(req.amount),
       currency: CURRENCY_CODE,
-      status: 'DECLINED',
-      failureReason: 'Payment charging is not implemented yet.',
-      maskedAccount: '****',
-      createdAt: new Date().toISOString(),
+      status,
+      failureReason,
+      maskedAccount,
+      createdAt,
     };
   }
 
   getLatestPaymentForOrder(orderId: string): PaymentRecord | null {
-    return null;
+    const row = this.db.get<PaymentRow>(
+      'SELECT * FROM payments WHERE order_id = ? ORDER BY created_at DESC LIMIT 1',
+      [orderId],
+    );
+    return row ? mapPayment(row) : null;
   }
 
   listPaymentsForOrder(orderId: string): PaymentRecord[] {
-    return [];
+    const rows = this.db.all<PaymentRow>(
+      'SELECT * FROM payments WHERE order_id = ? ORDER BY created_at DESC',
+      [orderId],
+    );
+    return rows.map(mapPayment);
   }
 
   private registerRoutes(): void {
@@ -105,5 +148,30 @@ export class PaymentService implements IPaymentService {
       });
     });
 
+    // Private internal endpoints for container-to-container calls from Order Service
+    this.router.post('/internal/charge', requireInternalKey, (req: Request, res: Response) => {
+      const body = req.body as Partial<ChargeRequest>;
+      if (!body.orderId || typeof body.amount !== 'number' || !Number.isFinite(body.amount)) {
+        res.status(400).json({ error: 'Invalid payment charge payload.' });
+        return;
+      }
+      const record = this.charge({
+        orderId: String(body.orderId),
+        amount: body.amount,
+        provider: (body.provider || 'sandbox_card') as PaymentProvider,
+        outcomeMode: 'approve' as PaymentOutcomeMode,
+        accountHint: typeof body.accountHint === 'string' ? body.accountHint : undefined,
+      });
+      res.status(201).json({ payment: record });
+    });
+
+    this.router.get(
+      '/internal/orders/:orderId/latest',
+      requireInternalKey,
+      (req: Request, res: Response) => {
+        const payment = this.getLatestPaymentForOrder(String(req.params.orderId));
+        res.json({ payment });
+      },
+    );
   }
 }
