@@ -41,6 +41,7 @@ interface PaymentRow {
 
 const VALID_PROVIDERS: PaymentProvider[] = [
   'sandbox_card',
+  'chapa_sandbox',
 ];
 
 function mapPayment(row: PaymentRow): PaymentRecord {
@@ -58,9 +59,14 @@ function mapPayment(row: PaymentRow): PaymentRecord {
   };
 }
 
-function formatMaskedAccount(_provider: PaymentProvider, hint?: string): string {
+function formatMaskedAccount(provider: PaymentProvider, hint?: string): string {
   const digits = (hint ?? '').replace(/\D/g, '').slice(-4) || '4242';
-  return `Sandbox •••• ${digits}`;
+  switch (provider) {
+    case 'chapa_sandbox':
+      return `Chapa •••• ${digits}`;
+    default:
+      return `Sandbox •••• ${digits}`;
+  }
 }
 
 export class PaymentService implements IPaymentService {
@@ -148,6 +154,11 @@ export class PaymentService implements IPaymentService {
             id: 'sandbox_card',
             label: 'Sandbox Card (Mock ETB)',
             description: 'Simulated debit/credit authorization adapter in ETB (no real charges)',
+          },
+          {
+            id: 'chapa_sandbox',
+            label: 'Chapa Test Mode (Sandbox ETB)',
+            description: 'Ethiopian digital gateway mock adapter in ETB (no real charges)',
           },
         ],
       });
