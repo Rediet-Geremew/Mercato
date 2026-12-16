@@ -42,6 +42,7 @@ interface PaymentRow {
 const VALID_PROVIDERS: PaymentProvider[] = [
   'sandbox_card',
   'chapa_sandbox',
+  'cbe_sandbox',
 ];
 
 function mapPayment(row: PaymentRow): PaymentRecord {
@@ -64,6 +65,8 @@ function formatMaskedAccount(provider: PaymentProvider, hint?: string): string {
   switch (provider) {
     case 'chapa_sandbox':
       return `Chapa •••• ${digits}`;
+    case 'cbe_sandbox':
+      return `CBE-***${digits}`;
     default:
       return `Sandbox •••• ${digits}`;
   }
@@ -159,6 +162,11 @@ export class PaymentService implements IPaymentService {
             id: 'chapa_sandbox',
             label: 'Chapa Test Mode (Sandbox ETB)',
             description: 'Ethiopian digital gateway mock adapter in ETB (no real charges)',
+          },
+          {
+            id: 'cbe_sandbox',
+            label: 'CBE Birr Sandbox (Mock ETB)',
+            description: 'Commercial Bank mobile payment mock adapter in ETB (no real charges)',
           },
         ],
       });
