@@ -58,6 +58,11 @@ function mapPayment(row: PaymentRow): PaymentRecord {
   };
 }
 
+function formatMaskedAccount(_provider: PaymentProvider, hint?: string): string {
+  const digits = (hint ?? '').replace(/\D/g, '').slice(-4) || '4242';
+  return `Sandbox •••• ${digits}`;
+}
+
 export class PaymentService implements IPaymentService {
   readonly router: Router;
 
@@ -83,7 +88,7 @@ export class PaymentService implements IPaymentService {
     let status: PaymentStatus = 'SUCCEEDED';
     let failureReason: string | null = null;
 
-    const maskedAccount = `**** ${(req.accountHint ?? '').replace(/\D/g, '').slice(-4) || '4242'}`;
+    const maskedAccount = formatMaskedAccount(provider, req.accountHint);
 
     this.db.run(
       `INSERT INTO payments (
