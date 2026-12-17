@@ -1,5 +1,6 @@
 import React from 'react';
 import { Header } from './components/Header';
+import { StorefrontView } from './components/StorefrontView';
 import { useLocale } from './lib/i18n';
 import { api, ApiError, setAuthToken } from './lib/api';
 import { FREE_SHIPPING_THRESHOLD_ETB, STANDARD_SHIPPING_FEE_ETB, TAX_RATE } from './lib/currency';
@@ -331,9 +332,26 @@ export default function App() {
 
       <main className="flex-1">
         {activeView === 'storefront' && (
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-10 text-sm text-slate-500">
-            {t('storefront')}
-          </div>
+          <StorefrontView
+            products={products}
+            loading={catalogueLoading}
+            error={catalogueError}
+            searchQuery={searchQuery}
+            selectedCategory={selectedCategory}
+            sortBy={sortBy}
+            inStockOnly={inStockOnly}
+            maxPrice={maxPrice}
+            onSortChange={setSortBy}
+            onInStockChange={setInStockOnly}
+            onMaxPriceChange={setMaxPrice}
+            onClearFilters={handleClearFilters}
+            onSelectProduct={setSelectedProduct}
+            onAddToCart={(p) => handleAddToCart(p, 1)}
+            onCategorySelect={(cat) => {
+              setSelectedCategory(cat);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
         )}
 
 
