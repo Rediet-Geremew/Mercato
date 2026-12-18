@@ -44,6 +44,7 @@ const VALID_PROVIDERS: PaymentProvider[] = [
   'chapa_sandbox',
   'cbe_sandbox',
   'telebirr_sandbox',
+  'stripe_test',
 ];
 
 function mapPayment(row: PaymentRow): PaymentRecord {
@@ -70,6 +71,8 @@ function formatMaskedAccount(provider: PaymentProvider, hint?: string): string {
       return `CBE-***${digits}`;
     case 'telebirr_sandbox':
       return `Telebirr-***${digits}`;
+    case 'stripe_test':
+      return `Visa •••• ${digits}`;
     default:
       return `Sandbox •••• ${digits}`;
   }
@@ -175,6 +178,11 @@ export class PaymentService implements IPaymentService {
             id: 'telebirr_sandbox',
             label: 'Telebirr Demo (Mock ETB)',
             description: 'Telebirr mobile payment mock adapter in ETB (no real charges)',
+          },
+          {
+            id: 'stripe_test',
+            label: 'Stripe Test Mode (Sandbox ETB)',
+            description: 'International card test-mode mock adapter in ETB (no real charges)',
           },
         ],
       });
