@@ -1,5 +1,6 @@
 import React from 'react';
 import { Header } from './components/Header';
+import { ProductDetailModal } from './components/ProductDetailModal';
 import { StorefrontView } from './components/StorefrontView';
 import { useLocale } from './lib/i18n';
 import { api, ApiError, setAuthToken } from './lib/api';
@@ -397,7 +398,12 @@ export default function App() {
         </div>
       </footer>
 
-
+      <ProductDetailModal
+        product={selectedProduct}
+        onClose={() => setSelectedProduct(null)}
+        onAddToCart={handleAddToCart}
+        onBuyNow={handleBuyNow}
+      />
 
 
 
