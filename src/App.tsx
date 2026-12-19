@@ -1,4 +1,5 @@
 import React from 'react';
+import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { Header } from './components/Header';
 import { ProductDetailModal } from './components/ProductDetailModal';
@@ -412,7 +413,16 @@ export default function App() {
         onUpdateQuantity={handleUpdateCartQuantity}
         onProceedToCheckout={handleProceedToCheckout}
       />
-
+      <AuthModal
+        open={authModalOpen}
+        initialMode={authModalMode}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setPendingCheckoutAfterAuth(false);
+          setPendingInboxAfterAuth(false);
+        }}
+        onSuccess={handleAuthSuccess}
+      />
 
 
       {toast && (
