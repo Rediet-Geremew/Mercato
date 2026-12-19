@@ -1,4 +1,5 @@
 import React from 'react';
+import { CartDrawer } from './components/CartDrawer';
 import { Header } from './components/Header';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { StorefrontView } from './components/StorefrontView';
@@ -404,7 +405,13 @@ export default function App() {
         onAddToCart={handleAddToCart}
         onBuyNow={handleBuyNow}
       />
-
+      <CartDrawer
+        open={cartOpen}
+        cart={cart}
+        onClose={() => setCartOpen(false)}
+        onUpdateQuantity={handleUpdateCartQuantity}
+        onProceedToCheckout={handleProceedToCheckout}
+      />
 
 
 
