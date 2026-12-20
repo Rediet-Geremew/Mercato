@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextFunction, Request, Response, Router } from 'express';
 import { SqliteStore } from '../db';
+import { localizedError } from '../locale';
 import { UserRecord, UserRole } from '../types';
 
 export interface AuthenticatedRequest extends Request {
@@ -101,6 +102,15 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   }
 }
 
+export function extractBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = header.slice('Bearer '.length).trim();
+  return token || null;
+}
+
 export class AuthService implements IAuthService {
   readonly router: Router;
   private readonly db: SqliteStore;
@@ -113,16 +123,121 @@ export class AuthService implements IAuthService {
     });
   }
 
-  verifyToken(_token: string): UserRecord | null {
-    return null;
+  signToken(user: UserRecord): string {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+    const payload: AuthTokenPayload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      iat: nowSec,
+      exp: nowSec + TOKEN_TTL_SECONDS,
+    };
+    const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+    const signingInput = `${header}.${encodedPayload}`;
+    const signature = crypto
+      .createHmac('sha256', getJwtSecret())
+      .update(signingInput)
+      .digest('base64url');
+    return `${signingInput}.${signature}`;
   }
 
-  requireAuth = (_req: AuthenticatedRequest, res: Response, _next: NextFunction): void => {
-    res.status(501).json({ error: 'Auth component is not implemented yet.' });
+  verifyToken(token: string): UserRecord | null {
+    if (!token || typeof token !== 'string') {
+      return null;
+    }
+    const segments = token.split('.');
+    if (segments.length !== 3) {
+      return null;
+    }
+    const [headerB64, payloadB64, signatureB64] = segments;
+    if (!headerB64 || !payloadB64 || !signatureB64) {
+      return null;
+    }
+
+    let header: { alg?: unknown; typ?: unknown };
+    try {
+      header = JSON.parse(base64UrlDecode(headerB64)) as { alg?: unknown; typ?: unknown };
+    } catch {
+      return null;
+    }
+    if (header?.alg !== 'HS256') {
+      return null;
+    }
+
+    const expectedSig = crypto
+      .createHmac('sha256', getJwtSecret())
+      .update(`${headerB64}.${payloadB64}`)
+      .digest('base64url');
+
+    const expectedBuf = Buffer.from(expectedSig, 'utf8');
+    const actualBuf = Buffer.from(signatureB64, 'utf8');
+    if (expectedBuf.length !== actualBuf.length || !crypto.timingSafeEqual(expectedBuf, actualBuf)) {
+      return null;
+    }
+
+    let payload: Partial<AuthTokenPayload>;
+    try {
+      payload = JSON.parse(base64UrlDecode(payloadB64)) as Partial<AuthTokenPayload>;
+    } catch {
+      return null;
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      typeof payload.exp !== 'number' ||
+      nowSec >= payload.exp
+    ) {
+      return null;
+    }
+
+    const row = this.getUserRowById(payload.sub);
+    return row ? mapUserRow(row) : null;
+  }
+
+  requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({
+        error: localizedError(
+          req,
+          'Authentication required. Please sign in.',
+          'መግባት ያስፈልጋል። እባክዎ ይግቡ።',
+        ),
+      });
+      return;
+    }
+    const user = this.verifyToken(token);
+    if (!user) {
+      res.status(401).json({
+        error: localizedError(
+          req,
+          'Invalid or expired session token. Please sign in again.',
+          'የመግቢያ ቶከኑ ልክ ያልሆነ ወይም ጊዜው ያለፈበት ነው። እባክዎ እንደገና ይግቡ።',
+        ),
+      });
+      return;
+    }
+    req.user = user;
+    next();
   };
 
-  requireAdmin = (_req: AuthenticatedRequest, res: Response, _next: NextFunction): void => {
-    res.status(501).json({ error: 'Auth component is not implemented yet.' });
+  requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    this.requireAuth(req, res, () => {
+      if (!req.user || req.user.role !== 'admin') {
+        res.status(403).json({
+          error: localizedError(
+            req,
+            'Administrator access required.',
+            'የአስተዳዳሪ መዳረሻ ያስፈልጋል።',
+          ),
+        });
+        return;
+      }
+      next();
+    });
   };
 
   protected getUserRowByEmail(email: string): UserRow | null {
