@@ -83,7 +83,7 @@ export class PaymentService implements IPaymentService {
 
   constructor(
     private readonly db: SqliteStore,
-    _auth: Pick<IAuthService, 'requireAuth' | 'requireAdmin'>,
+    private readonly auth: Pick<IAuthService, 'requireAuth' | 'requireAdmin'>,
   ) {
     this.router = Router();
     this.registerRoutes();
@@ -194,6 +194,11 @@ export class PaymentService implements IPaymentService {
           },
         ],
       });
+    });
+
+    this.router.get('/ledger', this.auth.requireAdmin, (_req: Request, res: Response) => {
+      const rows = this.db.all<PaymentRow>('SELECT * FROM payments ORDER BY created_at DESC LIMIT 100');
+      res.json({ payments: rows.map(mapPayment) });
     });
 
     // Private internal endpoints for container-to-container calls from Order Service
