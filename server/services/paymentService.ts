@@ -103,6 +103,14 @@ export class PaymentService implements IPaymentService {
     let status: PaymentStatus = 'SUCCEEDED';
     let failureReason: string | null = null;
 
+    if (req.outcomeMode === 'decline') {
+      status = 'DECLINED';
+      failureReason = 'Card declined: insufficient funds in sandbox account.';
+    } else if (req.outcomeMode === 'timeout') {
+      status = 'TIMEOUT';
+      failureReason = 'Payment gateway timed out before confirming authorization. Please retry.';
+    }
+
     const maskedAccount = formatMaskedAccount(provider, req.accountHint);
 
     this.db.run(
@@ -199,7 +207,9 @@ export class PaymentService implements IPaymentService {
         orderId: String(body.orderId),
         amount: body.amount,
         provider: (body.provider || 'sandbox_card') as PaymentProvider,
-        outcomeMode: 'approve' as PaymentOutcomeMode,
+        outcomeMode: (['approve', 'decline', 'timeout'].includes(String(body.outcomeMode))
+          ? body.outcomeMode
+          : 'approve') as PaymentOutcomeMode,
         accountHint: typeof body.accountHint === 'string' ? body.accountHint : undefined,
       });
       res.status(201).json({ payment: record });
