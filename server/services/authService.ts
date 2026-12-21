@@ -118,8 +118,109 @@ export class AuthService implements IAuthService {
   constructor(db: SqliteStore) {
     this.db = db;
     this.router = Router();
+    this.registerRoutes();
     this.router.use((_req, res) => {
       res.status(501).json({ error: 'Auth component is not implemented yet.' });
+    });
+  }
+
+  private registerRoutes(): void {
+    this.router.post('/register', (req: Request, res: Response) => {
+      const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+      const email = typeof req.body?.email === 'string' ? normalizeEmail(req.body.email) : '';
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      if (!fullName) {
+        res.status(400).json({
+          error: localizedError(req, 'Full name is required.', 'ሙሉ ስም ያስፈልጋል።'),
+        });
+        return;
+      }
+      if (!email || !isValidEmail(email)) {
+        res.status(400).json({
+          error: localizedError(
+            req,
+            'A valid email address is required.',
+            'ትክክለኛ የኢሜይል አድራሻ ያስፈልጋል።',
+          ),
+        });
+        return;
+      }
+      if (password.length < MIN_PASSWORD_LENGTH) {
+        res.status(400).json({
+          error: localizedError(
+            req,
+            `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`,
+            `የይለፍ ቃል ቢያንስ ${MIN_PASSWORD_LENGTH} ቁምፊዎች መሆን አለበት።`,
+          ),
+        });
+        return;
+      }
+
+      if (this.getUserRowByEmail(email)) {
+        res.status(409).json({
+          error: localizedError(
+            req,
+            'An account with this email already exists.',
+            'በዚህ ኢሜይል የተመዘገበ መለያ ቀድሞ አለ።',
+          ),
+        });
+        return;
+      }
+
+      const id = `usr-${crypto.randomUUID()}`;
+      const createdAt = new Date().toISOString();
+      const passwordHash = hashPassword(password);
+
+      this.db.run(
+        `INSERT INTO users (id, email, full_name, password_hash, role, created_at)
+         VALUES (?, ?, ?, ?, 'customer', ?)`,
+        [id, email, fullName, passwordHash, createdAt],
+      );
+
+      const user: UserRecord = {
+        id,
+        email,
+        fullName,
+        role: 'customer',
+        createdAt,
+      };
+      const token = this.signToken(user);
+      const response: AuthResponse = { user, token };
+      res.status(201).json(response);
+    });
+
+    this.router.post('/login', (req: Request, res: Response) => {
+      const email = typeof req.body?.email === 'string' ? normalizeEmail(req.body.email) : '';
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+      if (!email || !password) {
+        res.status(400).json({
+          error: localizedError(
+            req,
+            'Email and password are required.',
+            'ኢሜይል እና የይለፍ ቃል ያስፈልጋሉ።',
+          ),
+        });
+        return;
+      }
+
+      const row = this.getUserRowByEmail(email);
+      if (!row || !verifyPassword(password, row.password_hash)) {
+        res.status(401).json({
+          error: localizedError(
+            req,
+            'Invalid email or password.',
+            'ኢሜይል ወይም የይለፍ ቃል የተሳሳተ ነው።',
+          ),
+        });
+        return;
+      }
+
+      const user = mapUserRow(row);
+      const token = this.signToken(user);
+      const response: AuthResponse = { user, token };
+      res.status(200).json(response);
     });
   }
 
