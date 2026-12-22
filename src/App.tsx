@@ -1,6 +1,7 @@
 import React from 'react';
 import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
+import { CheckoutModal } from './components/CheckoutModal';
 import { Header } from './components/Header';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { StorefrontView } from './components/StorefrontView';
@@ -423,7 +424,22 @@ export default function App() {
         }}
         onSuccess={handleAuthSuccess}
       />
-
+      {user && (
+        <CheckoutModal
+          open={checkoutOpen}
+          cart={cart}
+          user={user}
+          onClose={() => setCheckoutOpen(false)}
+          onOrderComplete={() => {
+            refreshServerCart();
+            loadProducts();
+            setOrdersRefreshTick((n) => n + 1);
+            setInboxRefreshTick((n) => n + 1);
+          }}
+          onViewOrders={() => handleNavigate('orders')}
+          onViewInbox={() => handleNavigate('inbox')}
+        />
+      )}
 
       {toast && (
         <div
