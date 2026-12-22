@@ -3,6 +3,7 @@ import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { Header } from './components/Header';
+import { OrdersView } from './components/OrdersView';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { StorefrontView } from './components/StorefrontView';
 import { useLocale } from './lib/i18n';
@@ -357,7 +358,15 @@ export default function App() {
             }}
           />
         )}
-
+        {activeView === 'orders' && (
+          <OrdersView
+            user={user}
+            onOpenAuth={handleOpenAuth}
+            onViewInbox={() => handleNavigate('inbox')}
+            onBrowseStore={() => handleNavigate('storefront')}
+            onRefreshTrigger={ordersRefreshTick}
+          />
+        )}
 
       </main>
 
