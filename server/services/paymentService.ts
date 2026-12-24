@@ -3,6 +3,7 @@ import { Request, Response, Router } from 'express';
 import { CURRENCY_CODE, roundCurrency } from '../currency';
 import { SqliteStore } from '../db';
 import { requireInternalKey } from '../internalAuth';
+import { localizedError } from '../locale';
 import {
   PaymentOutcomeMode,
   PaymentProvider,
@@ -16,6 +17,7 @@ export interface ChargeRequest {
   amount: number;
   provider: PaymentProvider;
   outcomeMode: PaymentOutcomeMode;
+  locale?: 'en' | 'am';
   accountHint?: string;
 }
 
@@ -105,10 +107,14 @@ export class PaymentService implements IPaymentService {
 
     if (req.outcomeMode === 'decline') {
       status = 'DECLINED';
-      failureReason = 'Card declined: insufficient funds in sandbox account.';
+      failureReason = req.locale === 'en'
+        ? 'The demo payment was declined.'
+        : 'የሙከራ ክፍያው ውድቅ ሆኗል።';
     } else if (req.outcomeMode === 'timeout') {
       status = 'TIMEOUT';
-      failureReason = 'Payment gateway timed out before confirming authorization. Please retry.';
+      failureReason = req.locale === 'en'
+        ? 'The demo payment timed out before confirmation. Please retry.'
+        : 'የሙከራ ክፍያው ከማረጋገጡ በፊት ጊዜው አልቋል። እንደገና ይሞክሩ።';
     }
 
     const maskedAccount = formatMaskedAccount(provider, req.accountHint);
@@ -205,7 +211,9 @@ export class PaymentService implements IPaymentService {
     this.router.post('/internal/charge', requireInternalKey, (req: Request, res: Response) => {
       const body = req.body as Partial<ChargeRequest>;
       if (!body.orderId || typeof body.amount !== 'number' || !Number.isFinite(body.amount)) {
-        res.status(400).json({ error: 'Invalid payment charge payload.' });
+        res.status(400).json({
+          error: localizedError(req, 'Invalid payment charge payload.', 'የክፍያ ጥያቄው ልክ አይደለም።'),
+        });
         return;
       }
       const record = this.charge({
@@ -215,6 +223,7 @@ export class PaymentService implements IPaymentService {
         outcomeMode: (['approve', 'decline', 'timeout'].includes(String(body.outcomeMode))
           ? body.outcomeMode
           : 'approve') as PaymentOutcomeMode,
+        locale: body.locale === 'en' ? 'en' : 'am',
         accountHint: typeof body.accountHint === 'string' ? body.accountHint : undefined,
       });
       res.status(201).json({ payment: record });
