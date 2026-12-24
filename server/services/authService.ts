@@ -57,6 +57,23 @@ export function isValidEmail(email: string): boolean {
   return EMAIL_REGEX.test(email);
 }
 
+export function isEnvPasscodeConfigured(): boolean {
+  return Boolean(process.env.ADMIN_PASSCODE?.trim());
+}
+
+function matchesEnvPasscode(candidate: string): boolean {
+  const expected = process.env.ADMIN_PASSCODE?.trim() ?? '';
+  if (!expected || !candidate) {
+    return false;
+  }
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const actualBuf = Buffer.from(candidate, 'utf8');
+  if (expectedBuf.length !== actualBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expectedBuf, actualBuf);
+}
+
 export function mapUserRow(row: UserRow): UserRecord {
   return {
     id: row.id,
@@ -119,12 +136,138 @@ export class AuthService implements IAuthService {
     this.db = db;
     this.router = Router();
     this.registerRoutes();
-    this.router.use((_req, res) => {
-      res.status(501).json({ error: 'Auth component is not implemented yet.' });
-    });
+  }
+
+  private hasAdminAccount(): boolean {
+    const row = this.db.get<{ id: string }>(
+      "SELECT id FROM users WHERE role = 'admin' LIMIT 1",
+    );
+    return row !== null;
   }
 
   private registerRoutes(): void {
+    this.router.get('/bootstrap-status', (_req: Request, res: Response) => {
+      const adminClaimed = this.hasAdminAccount();
+      const envPasscodeConfigured = isEnvPasscodeConfigured();
+      res.json({
+        adminClaimed,
+        envPasscodeConfigured,
+        requiresAdminSetup: !adminClaimed,
+      });
+    });
+
+    this.router.post('/setup-admin', (req: Request, res: Response) => {
+      const rawFullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+      const fullName = rawFullName || 'Administrator';
+      const email = typeof req.body?.email === 'string' ? normalizeEmail(req.body.email) : '';
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+
+      if (isEnvPasscodeConfigured() && !matchesEnvPasscode(passcode)) {
+        res.status(403).json({
+          error: localizedError(
+            req,
+            'Valid administrator setup passcode is required.',
+            'ትክክለኛ የአስተዳዳሪ ማዋቀሪያ የይለፍ ቃል ያስፈልጋል።',
+          ),
+        });
+        return;
+      }
+
+      if (!email || !isValidEmail(email)) {
+        res.status(400).json({
+          error: localizedError(
+            req,
+            'A valid email address is required.',
+            'ትክክለኛ የኢሜይል አድራሻ ያስፈልጋል።',
+          ),
+        });
+        return;
+      }
+
+      if (password.length < MIN_ADMIN_PASSWORD_LENGTH) {
+        res.status(400).json({
+          error: localizedError(
+            req,
+            `Admin password must be at least ${MIN_ADMIN_PASSWORD_LENGTH} characters long.`,
+            `የአስተዳዳሪ የይለፍ ቃል ቢያንስ ${MIN_ADMIN_PASSWORD_LENGTH} ቁምፊዎች መሆን አለበት።`,
+          ),
+        });
+        return;
+      }
+
+      const id = `usr-${crypto.randomUUID()}`;
+      const createdAt = new Date().toISOString();
+      const passwordHash = hashPassword(password);
+
+      type SetupOutcome =
+        | { status: 'created'; user: UserRecord }
+        | { status: 'admin_exists' }
+        | { status: 'email_exists' };
+
+      const outcome = this.db.runTransaction<SetupOutcome>((tx) => {
+        const existingAdmin = tx.queryOne<{ id: string }>(
+          "SELECT id FROM users WHERE role = 'admin' LIMIT 1",
+        );
+        if (existingAdmin) {
+          return { commit: false, result: { status: 'admin_exists' } };
+        }
+
+        const existingEmail = tx.queryOne<{ id: string }>(
+          'SELECT id FROM users WHERE email = ?',
+          [email],
+        );
+        if (existingEmail) {
+          return { commit: false, result: { status: 'email_exists' } };
+        }
+
+        tx.exec(
+          `INSERT INTO users (id, email, full_name, password_hash, role, created_at)
+           VALUES (?, ?, ?, ?, 'admin', ?)`,
+          [id, email, fullName, passwordHash, createdAt],
+        );
+
+        return {
+          commit: true,
+          result: {
+            status: 'created',
+            user: {
+              id,
+              email,
+              fullName,
+              role: 'admin',
+              createdAt,
+            },
+          },
+        };
+      });
+
+      if (outcome.status === 'admin_exists') {
+        res.status(409).json({
+          error: localizedError(
+            req,
+            'An administrator account has already been claimed.',
+            'የአስተዳዳሪ መለያ ቀድሞ ተይዟል።',
+          ),
+        });
+        return;
+      }
+
+      if (outcome.status === 'email_exists') {
+        res.status(409).json({
+          error: localizedError(
+            req,
+            'An account with this email already exists.',
+            'በዚህ ኢሜይል የተመዘገበ መለያ ቀድሞ አለ።',
+          ),
+        });
+        return;
+      }
+
+      const token = this.signToken(outcome.user);
+      const response: AuthResponse = { user: outcome.user, token };
+      res.status(201).json(response);
+    });
     this.router.post('/register', (req: Request, res: Response) => {
       const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
       const email = typeof req.body?.email === 'string' ? normalizeEmail(req.body.email) : '';
@@ -221,6 +364,10 @@ export class AuthService implements IAuthService {
       const token = this.signToken(user);
       const response: AuthResponse = { user, token };
       res.status(200).json(response);
+    });
+
+    this.router.get('/me', this.requireAuth, (req: AuthenticatedRequest, res: Response) => {
+      res.status(200).json({ user: req.user });
     });
   }
 
