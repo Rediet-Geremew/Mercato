@@ -1,4 +1,5 @@
 import React from 'react';
+import { AdminConsoleView } from './components/AdminConsoleView';
 import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
@@ -35,6 +36,10 @@ function readInitialViewFromUrl(): { view: AppView; needsAuth: boolean } {
   if (path === '/admin' || hash === '#admin' || viewParam === 'admin') {
     return { view: 'admin', needsAuth: false };
   }
+  // /architecture and any unknown path fall back cleanly to storefront
+  if (path === '/architecture' || hash === '#architecture' || viewParam === 'architecture') {
+    window.history.replaceState({}, '', '/');
+  }
   return { view: 'storefront', needsAuth: false };
 }
 
@@ -46,6 +51,7 @@ export default function App() {
   );
   const [user, setUser] = React.useState<User | null>(null);
 
+  // Catalogue Filters
   const [products, setProducts] = React.useState<Product[]>([]);
   const [catalogueLoading, setCatalogueLoading] = React.useState(true);
   const [catalogueError, setCatalogueError] = React.useState<string | null>(null);
@@ -55,6 +61,7 @@ export default function App() {
   const [inStockOnly, setInStockOnly] = React.useState(false);
   const [maxPrice, setMaxPrice] = React.useState('');
 
+  // Cart (server-synced when signed in, local in-memory when browsing as guest)
   const [cart, setCart] = React.useState<CartState>({
     items: [],
     subtotal: 0,
@@ -63,6 +70,7 @@ export default function App() {
     total: 0,
   });
 
+  // Modals & Drawers
   const [selectedProduct, setSelectedProduct] = React.useState<Product | null>(null);
   const [cartOpen, setCartOpen] = React.useState(false);
   const [checkoutOpen, setCheckoutOpen] = React.useState(false);
@@ -71,20 +79,11 @@ export default function App() {
   const [pendingCheckoutAfterAuth, setPendingCheckoutAfterAuth] = React.useState(false);
   const [pendingInboxAfterAuth, setPendingInboxAfterAuth] = React.useState(initialRoute.needsAuth);
 
+  // Refresh signals & unread email count
   const [unreadEmails, setUnreadEmails] = React.useState(0);
   const [ordersRefreshTick, setOrdersRefreshTick] = React.useState(0);
   const [inboxRefreshTick, setInboxRefreshTick] = React.useState(0);
   const [toast, setToast] = React.useState<string | null>(null);
-
-  void selectedProduct;
-  void cartOpen;
-  void checkoutOpen;
-  void authModalOpen;
-  void authModalMode;
-  void pendingCheckoutAfterAuth;
-  void pendingInboxAfterAuth;
-  void ordersRefreshTick;
-  void setUnreadEmails;
 
   const showToast = React.useCallback((message: string) => {
     setToast(message);
@@ -307,15 +306,6 @@ export default function App() {
     setMaxPrice('');
   };
 
-  void refreshServerCart;
-  void handleUpdateCartQuantity;
-  void handleAuthSuccess;
-  void handleProceedToCheckout;
-  void handleBuyNow;
-  void handleClearFilters;
-  void handleAddToCart;
-  void setSelectedProduct;
-
   const cartCount = cart.items.reduce((acc, i) => acc + i.quantity, 0);
 
   return (
@@ -359,6 +349,7 @@ export default function App() {
             }}
           />
         )}
+
         {activeView === 'orders' && (
           <OrdersView
             user={user}
@@ -368,12 +359,25 @@ export default function App() {
             onRefreshTrigger={ordersRefreshTick}
           />
         )}
+
         {activeView === 'inbox' && (
           <MailpitInboxView
             user={user}
             refreshTrigger={inboxRefreshTick}
             onUnreadChange={setUnreadEmails}
             onOpenAuth={handleOpenAuth}
+          />
+        )}
+
+        {activeView === 'admin' && (
+          <AdminConsoleView
+            user={user}
+            onOpenAuth={handleOpenAuth}
+            onCatalogueUpdated={loadProducts}
+            onOrdersUpdated={() => {
+              setOrdersRefreshTick((n) => n + 1);
+              setInboxRefreshTick((n) => n + 1);
+            }}
           />
         )}
       </main>
@@ -418,12 +422,14 @@ export default function App() {
         </div>
       </footer>
 
+      {/* Modals & Drawers */}
       <ProductDetailModal
         product={selectedProduct}
         onClose={() => setSelectedProduct(null)}
         onAddToCart={handleAddToCart}
         onBuyNow={handleBuyNow}
       />
+
       <CartDrawer
         open={cartOpen}
         cart={cart}
@@ -431,6 +437,7 @@ export default function App() {
         onUpdateQuantity={handleUpdateCartQuantity}
         onProceedToCheckout={handleProceedToCheckout}
       />
+
       <AuthModal
         open={authModalOpen}
         initialMode={authModalMode}
@@ -441,6 +448,7 @@ export default function App() {
         }}
         onSuccess={handleAuthSuccess}
       />
+
       {user && (
         <CheckoutModal
           open={checkoutOpen}
@@ -458,6 +466,7 @@ export default function App() {
         />
       )}
 
+      {/* Subtle Action Toast */}
       {toast && (
         <div
           role="status"
