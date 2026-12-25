@@ -3,6 +3,7 @@ import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { Header } from './components/Header';
+import { MailpitInboxView } from './components/MailpitInboxView';
 import { OrdersView } from './components/OrdersView';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { StorefrontView } from './components/StorefrontView';
@@ -367,7 +368,14 @@ export default function App() {
             onRefreshTrigger={ordersRefreshTick}
           />
         )}
-
+        {activeView === 'inbox' && (
+          <MailpitInboxView
+            user={user}
+            refreshTrigger={inboxRefreshTick}
+            onUnreadChange={setUnreadEmails}
+            onOpenAuth={handleOpenAuth}
+          />
+        )}
       </main>
 
       <footer className="bg-[#075E54] text-slate-400 border-t border-white/10 mt-12">
