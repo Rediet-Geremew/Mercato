@@ -80,3 +80,11 @@ Only the `web` gateway should publish a host port. Private `/api/*/internal` rou
 The files under `server/services/` and `src/` are **stubs**. Replace a stub only in the pull request for the member who owns that component.
 
 Architecture notes and the OpenAPI contract live in [`docs/`](docs/).
+
+## Storefront (Web App)
+
+- Defaults to **Amharic** (`am`) with an **English** (`en`) language switch stored in `localStorage`.
+- All prices use **Ethiopian Birr (ETB)** with **15% VAT** (`350 ETB` Addis delivery, free over `15,000 ETB`).
+- Product photos are bundled locally under `public/product-images/` (see [`docs/product-image-attributions.md`](docs/product-image-attributions.md)).
+- Includes storefront browsing/filtering, product detail modal, cart drawer, sign-in/register modal, checkout with ETB sandbox providers, orders tracker, private email inbox, and admin console.
+- Run storefront helper tests with `npx tsx --test tests/web.test.ts`.
